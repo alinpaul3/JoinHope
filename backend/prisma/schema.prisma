@@ -1,0 +1,184 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  VOLUNTEER
+  ADMIN
+}
+
+enum ParticipationType {
+  ON_SITE
+  REMOTE
+  HYBRID
+}
+
+enum ProjectStatus {
+  DRAFT
+  OPEN
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+// ---------------------------------------------------------------------------
+// Core Phase 1 Models
+// Designed with UUID keys and explicit foreign keys so future phases can add:
+// Application, ProjectAssignment, ProjectTeam, Notification, Contribution,
+// Feedback, and Certificate models referencing User and Project.
+// ---------------------------------------------------------------------------
+
+model User {
+  id          String   @id @default(uuid()) @db.Uuid
+  firebaseUid String   @unique @map("firebase_uid")
+  email       String   @unique
+  role        Role     @default(VOLUNTEER)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  volunteerProfile     VolunteerProfile?
+  createdProjects      Project[]           @relation("ProjectCreator")
+  applications         Application[]       @relation("VolunteerApplications")
+  reviewedApplications Application[]       @relation("ApplicationReviewer")
+  projectAssignments   ProjectAssignment[] @relation("VolunteerAssignments")
+  assignedVolunteers   ProjectAssignment[] @relation("AssignmentCreator")
+
+  @@index([role])
+  @@map("users")
+}
+
+model VolunteerProfile {
+  id                         String             @id @default(uuid()) @db.Uuid
+  userId                     String             @unique @map("user_id") @db.Uuid
+  fullName                   String             @map("full_name") @db.VarChar(120)
+  phone                      String?            @db.VarChar(30)
+  location                   String             @db.VarChar(150)
+  preferredLocation          String?            @map("preferred_location") @db.VarChar(150)
+  preferredParticipationType ParticipationType? @map("preferred_participation_type")
+  skills                     String[]           @default([])
+  interests                  String[]           @default([])
+  relevantExperience         String?            @map("relevant_experience") @db.VarChar(2000)
+  background                 String?            @db.VarChar(1000)
+  availability               String             @db.VarChar(200)
+  bio                        String?            @db.VarChar(1500)
+  profileImage               String?            @map("profile_image") @db.VarChar(500)
+  createdAt                  DateTime           @default(now()) @map("created_at")
+  updatedAt                  DateTime           @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("volunteer_profiles")
+}
+
+model Project {
+  id                  String            @id @default(uuid()) @db.Uuid
+  title               String            @db.VarChar(150)
+  description         String            @db.Text
+  objectives          String            @db.Text
+  category            String            @db.VarChar(80)
+  location            String            @db.VarChar(150)
+  requiredSkills      String[]          @default([]) @map("required_skills")
+  volunteerCapacity   Int               @map("volunteer_capacity")
+  startDate           DateTime          @map("start_date")
+  endDate             DateTime?         @map("end_date")
+  expectedDuration    String?           @map("expected_duration") @db.VarChar(100)
+  applicationDeadline DateTime          @map("application_deadline")
+  participationType   ParticipationType @map("participation_type")
+  status              ProjectStatus     @default(DRAFT)
+  createdBy           String            @map("created_by") @db.Uuid
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+
+  creator      User                @relation("ProjectCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  applications Application[]
+  teams        ProjectTeam[]
+  assignments  ProjectAssignment[]
+
+  @@index([status])
+  @@index([participationType])
+  @@index([category])
+  @@index([createdBy])
+  @@index([applicationDeadline])
+  @@map("projects")
+}
+
+model Application {
+  id              String            @id @default(uuid()) @db.Uuid
+  volunteerId     String            @map("volunteer_id") @db.Uuid
+  projectId       String            @map("project_id") @db.Uuid
+  motivation      String?           @db.VarChar(2000)
+  status          ApplicationStatus @default(PENDING)
+  rejectionReason String?           @map("rejection_reason") @db.VarChar(1000)
+  appliedAt       DateTime          @default(now()) @map("applied_at")
+  reviewedAt      DateTime?         @map("reviewed_at")
+  reviewedBy      String?           @map("reviewed_by") @db.Uuid
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  volunteer User    @relation("VolunteerApplications", fields: [volunteerId], references: [id], onDelete: Cascade)
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  reviewer  User?   @relation("ApplicationReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@unique([volunteerId, projectId])
+  @@index([volunteerId])
+  @@index([projectId])
+  @@index([status])
+  @@index([appliedAt])
+  @@index([reviewedBy])
+  @@map("applications")
+}
+
+model ProjectTeam {
+  id          String   @id @default(uuid()) @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
+  name        String   @db.VarChar(120)
+  description String?  @db.VarChar(500)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  project Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  members ProjectAssignment[]
+
+  @@unique([projectId, name])
+  @@index([projectId])
+  @@map("project_teams")
+}
+
+model ProjectAssignment {
+  id          String   @id @default(uuid()) @db.Uuid
+  volunteerId String   @map("volunteer_id") @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
+  teamId      String?  @map("team_id") @db.Uuid
+  assignedBy  String?  @map("assigned_by") @db.Uuid
+  assignedAt  DateTime @default(now()) @map("assigned_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  volunteer User         @relation("VolunteerAssignments", fields: [volunteerId], references: [id], onDelete: Cascade)
+  project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  team      ProjectTeam? @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  assigner  User?        @relation("AssignmentCreator", fields: [assignedBy], references: [id], onDelete: SetNull)
+
+  @@unique([volunteerId, projectId])
+  @@index([volunteerId])
+  @@index([projectId])
+  @@index([teamId])
+  @@index([assignedBy])
+  @@map("project_assignments")
+}
