@@ -29,6 +29,10 @@ export const env = {
     privateKey: (process.env.FIREBASE_PRIVATE_KEY ?? '').replace(/\\n/g, '\n'),
     googleApplicationCredentials: process.env.GOOGLE_APPLICATION_CREDENTIALS ?? '',
   },
+  ai: {
+    geminiApiKey: process.env.GEMINI_API_KEY ?? '',
+    geminiModel: process.env.GEMINI_MODEL ?? 'gemini-3.6-flash',
+  },
 } as const;
 
 export function validateStartupEnv(): void {
@@ -47,6 +51,12 @@ export function validateStartupEnv(): void {
   if (!hasExplicitFirebase && !hasServiceAccountPath) {
     warnings.push(
       'Firebase Admin credentials are not configured. Set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY (or GOOGLE_APPLICATION_CREDENTIALS).'
+    );
+  }
+
+  if (!env.ai.geminiApiKey) {
+    warnings.push(
+      'GEMINI_API_KEY is not set. The JoinHope AI Assistant will report that the LLM service is unconfigured until a key is added to backend/.env.'
     );
   }
 

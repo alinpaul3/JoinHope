@@ -512,3 +512,455 @@ export interface ProjectAllocationsOverview {
   assignments: ProjectAssignmentMember[];
   teams: ProjectTeamRecord[];
 }
+
+// ---------------------------------------------------------------------------
+// Phase 4: Project Lifecycle Management, Notifications & Contributions
+// ---------------------------------------------------------------------------
+
+export type AssignmentStatus = 'ACTIVE' | 'RELEASED';
+export type MilestoneStatus = 'UPCOMING' | 'IN_PROGRESS' | 'COMPLETED';
+
+export type NotificationType =
+  | 'APPLICATION_APPROVED'
+  | 'APPLICATION_REJECTED'
+  | 'PROJECT_ASSIGNED'
+  | 'TEAM_ASSIGNED'
+  | 'TEAM_REASSIGNED'
+  | 'ANNOUNCEMENT_PUBLISHED'
+  | 'PROGRESS_UPDATED'
+  | 'MILESTONE_COMPLETED'
+  | 'PROJECT_COMPLETED'
+  | 'ASSIGNMENT_RELEASED';
+
+export const MILESTONE_STATUS_LABELS: Record<MilestoneStatus, string> = {
+  UPCOMING: 'Upcoming',
+  IN_PROGRESS: 'In Progress',
+  COMPLETED: 'Completed',
+};
+
+export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
+  APPLICATION_APPROVED: 'Application Approved',
+  APPLICATION_REJECTED: 'Application Update',
+  PROJECT_ASSIGNED: 'Project Assignment',
+  TEAM_ASSIGNED: 'Team Assigned',
+  TEAM_REASSIGNED: 'Team Changed',
+  ANNOUNCEMENT_PUBLISHED: 'Announcement',
+  PROGRESS_UPDATED: 'Progress Update',
+  MILESTONE_COMPLETED: 'Milestone Completed',
+  PROJECT_COMPLETED: 'Project Completed',
+  ASSIGNMENT_RELEASED: 'Assignment Released',
+};
+
+export interface NotificationRecord {
+  id: string;
+  userId: string;
+  projectId: string | null;
+  applicationId: string | null;
+  type: NotificationType;
+  title: string;
+  message: string;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+  project: {
+    id: string;
+    title: string;
+    status: ProjectStatus;
+  } | null;
+}
+
+export interface ProjectMilestoneRecord {
+  id: string;
+  projectId?: string;
+  title: string;
+  description: string | null;
+  dueDate: string | null;
+  status: MilestoneStatus;
+  completedAt: string | null;
+  createdAt?: string;
+  creator?: { id: string; email: string };
+}
+
+export interface ProjectProgressUpdateRecord {
+  id: string;
+  projectId?: string;
+  title: string;
+  description: string;
+  progressPercentage: number;
+  completedActivities: string | null;
+  ongoingWork: string | null;
+  challenges: string | null;
+  updateDate: string;
+  createdAt?: string;
+  author?: { id: string; email: string };
+}
+
+export interface ProjectAnnouncementRecord {
+  id: string;
+  projectId?: string;
+  title: string;
+  content: string;
+  publishedAt: string;
+  createdAt?: string;
+  author?: { id: string; email: string };
+}
+
+export interface VolunteerContributionRecord {
+  id: string;
+  volunteerId?: string;
+  projectId?: string;
+  title: string;
+  description: string;
+  contributionDate: string;
+  createdAt?: string;
+  volunteer?: {
+    id: string;
+    email: string;
+    volunteerProfile: {
+      fullName: string;
+      location: string;
+      skills: string[];
+      profileImage: string | null;
+    } | null;
+  };
+  project?: {
+    id: string;
+    title: string;
+    category: string;
+    location?: string;
+    status: ProjectStatus;
+  };
+  recorder?: {
+    id: string;
+    email: string;
+  };
+}
+
+export interface ProjectCompletionRecord {
+  id?: string;
+  projectId?: string;
+  completionSummary: string;
+  objectivesAchieved: string;
+  finalOutcomes: string;
+  outstandingTasks: string | null;
+  additionalRemarks: string | null;
+  objectivesVerified?: boolean;
+  completionDate: string;
+  closedAt: string;
+  closer?: { id: string; email: string };
+}
+
+export interface AdminLifecycleAssignment {
+  id: string;
+  volunteerId: string;
+  projectId: string;
+  teamId: string | null;
+  status: AssignmentStatus;
+  assignedAt: string;
+  releasedAt: string | null;
+  releaseReason: string | null;
+  team: { id: string; name: string } | null;
+  volunteer: {
+    id: string;
+    email: string;
+    volunteerProfile: {
+      fullName: string;
+      location: string;
+      skills: string[];
+      profileImage: string | null;
+    } | null;
+  };
+}
+
+export interface AdminProjectLifecycleData {
+  project: {
+    id: string;
+    title: string;
+    description: string;
+    objectives: string;
+    category: string;
+    location: string;
+    participationType: ParticipationType;
+    status: ProjectStatus;
+    progressPercentage: number;
+    volunteerCapacity: number;
+    startDate: string;
+    endDate: string | null;
+    applicationDeadline: string;
+  };
+  milestones: ProjectMilestoneRecord[];
+  progressUpdates: ProjectProgressUpdateRecord[];
+  announcements: ProjectAnnouncementRecord[];
+  assignments: AdminLifecycleAssignment[];
+  teams: Array<{
+    id: string;
+    name: string;
+    description: string | null;
+    members: AdminLifecycleAssignment[];
+  }>;
+  contributions: VolunteerContributionRecord[];
+  completionRecord: ProjectCompletionRecord | null;
+  reviewSummary: {
+    totalMilestones: number;
+    completedMilestones: number;
+    incompleteMilestones: number;
+    activeAssignments: number;
+    releasedAssignments: number;
+    totalContributions: number;
+    hasOutstandingMilestones: boolean;
+  };
+}
+
+export interface VolunteerAssignedProjectItem {
+  id: string;
+  status: AssignmentStatus;
+  assignedAt: string;
+  releasedAt: string | null;
+  releaseReason: string | null;
+  team: {
+    id: string;
+    name: string;
+    description: string | null;
+  } | null;
+  project: {
+    id: string;
+    title: string;
+    description: string;
+    category: string;
+    location: string;
+    participationType: ParticipationType;
+    status: ProjectStatus;
+    progressPercentage: number;
+    startDate: string;
+    endDate: string | null;
+    expectedDuration: string | null;
+    completionRecord: {
+      completionDate: string;
+      completionSummary: string;
+    } | null;
+    _count: {
+      milestones: number;
+      progressUpdates: number;
+      announcements: number;
+    };
+  };
+}
+
+export interface VolunteerProjectWorkspaceData {
+  project: {
+    id: string;
+    title: string;
+    description: string;
+    objectives: string;
+    category: string;
+    location: string;
+    participationType: ParticipationType;
+    status: ProjectStatus;
+    progressPercentage: number;
+    startDate: string;
+    endDate: string | null;
+    expectedDuration: string | null;
+  };
+  assignment: {
+    id: string;
+    status: AssignmentStatus;
+    assignedAt: string;
+    releasedAt: string | null;
+    releaseReason: string | null;
+    team: {
+      id: string;
+      name: string;
+      description: string | null;
+    } | null;
+  };
+  milestones: ProjectMilestoneRecord[];
+  progressUpdates: ProjectProgressUpdateRecord[];
+  announcements: ProjectAnnouncementRecord[];
+  myContributions: VolunteerContributionRecord[];
+  completionRecord: ProjectCompletionRecord | null;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 5: AI Chatbot, FAQ, Analytics, Feedback & Certificates
+// ---------------------------------------------------------------------------
+
+export type CertificateStatus = 'VALID' | 'REVOKED';
+
+export interface ChatRecommendedProject {
+  id: string;
+  title: string;
+  category: string;
+  location: string;
+  participationType: ParticipationType;
+  applicationDeadline: string;
+  compatibilityScore: number;
+  reason: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  recommendedProjects?: ChatRecommendedProject[];
+  aiConfigured?: boolean;
+  timestamp: string;
+}
+
+export interface FaqRecord {
+  id: string;
+  question: string;
+  answer: string;
+  category: string;
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+  author?: { id: string; email: string };
+}
+
+export interface VolunteerFeedbackRecord {
+  id: string;
+  projectId: string;
+  volunteerId: string;
+  rating: number;
+  title: string;
+  description: string;
+  suggestions: string | null;
+  createdAt: string;
+  updatedAt: string;
+  project?: {
+    id: string;
+    title: string;
+    category: string;
+    status: ProjectStatus;
+  };
+  volunteer?: {
+    id: string;
+    email: string;
+    volunteerProfile: { fullName: string } | null;
+  };
+}
+
+export interface FeedbackEligibleProject {
+  id: string;
+  title: string;
+  category: string;
+  location: string;
+  completionRecord: { completionDate: string } | null;
+  existingFeedback: VolunteerFeedbackRecord | null;
+}
+
+export interface AdminFeedbackOverview {
+  summary: {
+    totalResponses: number;
+    averageRating: number;
+  };
+  projectRatings: Array<{
+    projectId: string;
+    projectTitle: string;
+    category: string;
+    responseCount: number;
+    averageRating: number;
+  }>;
+  completedProjects: Array<{
+    id: string;
+    title: string;
+    category: string;
+  }>;
+  entries: VolunteerFeedbackRecord[];
+}
+
+export interface VolunteerCertificateRecord {
+  id: string;
+  certificateCode: string;
+  volunteerId: string;
+  projectId: string;
+  volunteerName: string;
+  projectTitle: string;
+  contributionSummary: string;
+  projectCompletionDate: string;
+  issuedAt: string;
+  signatoryName: string;
+  status: CertificateStatus;
+  revokedAt: string | null;
+  revokeReason: string | null;
+  project?: {
+    id: string;
+    title: string;
+    category: string;
+    status: ProjectStatus;
+  };
+  volunteer?: { id: string; email: string };
+  issuer?: { id: string; email: string };
+}
+
+export interface EligibleUnissuedCertificateItem {
+  assignmentId: string;
+  volunteerId: string;
+  volunteerName: string;
+  volunteerEmail: string;
+  projectId: string;
+  projectTitle: string;
+  projectCategory: string;
+  completionDate: string | null;
+}
+
+export interface PublicCertificateVerification {
+  found: boolean;
+  certificate: {
+    certificateCode: string;
+    volunteerName: string;
+    projectTitle: string;
+    issuedAt: string;
+    status: CertificateStatus;
+    revokedAt: string | null;
+  } | null;
+}
+
+export interface TrendPoint {
+  month: string;
+  count: number;
+}
+
+export interface LabelCount {
+  label: string;
+  count: number;
+}
+
+export interface AdminAnalyticsData {
+  filterOptions: {
+    projects: Array<{
+      id: string;
+      title: string;
+      category: string;
+      status: ProjectStatus;
+    }>;
+    categories: string[];
+  };
+  volunteers: {
+    totalRegistered: number;
+    activeVolunteers: number;
+    completedProjectParticipants: number;
+    registrationTrend: TrendPoint[];
+    topSkills: LabelCount[];
+    topInterests: LabelCount[];
+  };
+  projects: {
+    total: number;
+    byStatus: Record<ProjectStatus, number>;
+    completionTrend: TrendPoint[];
+    participationByProject: LabelCount[];
+  };
+  applications: {
+    total: number;
+    byStatus: Record<ApplicationStatus, number>;
+    approvalTrend: TrendPoint[];
+  };
+  contributions: {
+    total: number;
+    byProject: LabelCount[];
+  };
+  feedback: {
+    totalResponses: number;
+    averageRating: number;
+  };
+}

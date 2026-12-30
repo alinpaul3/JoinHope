@@ -301,7 +301,7 @@ interface TimeCues {
 function extractTimeCues(text: string): TimeCues {
   const n = normalize(text);
   return {
-    flexible: /\b(flexible|anytime|any time|full time|fulltime|open|varies|available)\b/.test(n),
+    flexible: /\b(flexible|anytime|any time|full time|fulltime|varies)\b/.test(n),
     weekends: /\b(weekend|weekends|saturday|sunday|sat|sun)\b/.test(n),
     weekdays: /\b(weekday|weekdays|monday|tuesday|wednesday|thursday|friday|mon|tue|wed|thu|fri|daytime)\b/.test(n),
     evenings: /\b(evening|evenings|after work|night)\b/.test(n),
@@ -332,7 +332,10 @@ function evaluateAvailability(
   const projectHasSpecificWindow =
     projCues.weekends || projCues.weekdays || projCues.evenings || projCues.mornings;
 
-  if (volCues.flexible) {
+  const volunteerHasSpecificWindow =
+    volCues.weekends || volCues.weekdays || volCues.evenings || volCues.mornings;
+
+  if (volCues.flexible && !volunteerHasSpecificWindow) {
     return makeFactor(
       'availability',
       'Availability Compatibility',
@@ -372,9 +375,6 @@ function evaluateAvailability(
       `Schedule overlaps on ${overlaps.join(', ')}.`
     );
   }
-
-  const volunteerHasSpecificWindow =
-    volCues.weekends || volCues.weekdays || volCues.evenings || volCues.mornings;
 
   if (!volunteerHasSpecificWindow) {
     return makeFactor(

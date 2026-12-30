@@ -154,6 +154,9 @@ export function AdminProjectDetailsPage() {
             <Link to={`/admin/teams?projectId=${project.id}`}>
               <Button variant="outline">Teams &amp; Allocation</Button>
             </Link>
+            <Link to={`/admin/projects/${project.id}/lifecycle`}>
+              <Button variant="secondary">Lifecycle &amp; Closure</Button>
+            </Link>
             <Link to={`/admin/projects/${project.id}/edit`}>
               <Button>
                 <Edit3 className="h-4 w-4" aria-hidden="true" />

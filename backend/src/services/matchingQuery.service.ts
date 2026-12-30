@@ -241,7 +241,7 @@ export async function getAdminProjectApplicantMatching(
       },
     }),
     prisma.projectAssignment.findMany({
-      where: { projectId },
+      where: { projectId, status: 'ACTIVE' },
       select: {
         id: true,
         volunteerId: true,

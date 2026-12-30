@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import logoUrl from '../assets/logo.svg';
+import { ChatAssistantWidget } from '../components/chatbot/ChatAssistantWidget';
 import { AdminSidebar } from '../components/layout/AdminSidebar';
 
 export function AdminLayout() {
@@ -34,6 +35,7 @@ export function AdminLayout() {
           <Outlet />
         </main>
       </div>
+      <ChatAssistantWidget />
     </div>
   );
 }

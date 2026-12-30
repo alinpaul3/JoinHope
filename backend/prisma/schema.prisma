@@ -37,6 +37,35 @@ enum ApplicationStatus {
   WITHDRAWN
 }
 
+enum AssignmentStatus {
+  ACTIVE
+  RELEASED
+}
+
+enum MilestoneStatus {
+  UPCOMING
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum NotificationType {
+  APPLICATION_APPROVED
+  APPLICATION_REJECTED
+  PROJECT_ASSIGNED
+  TEAM_ASSIGNED
+  TEAM_REASSIGNED
+  ANNOUNCEMENT_PUBLISHED
+  PROGRESS_UPDATED
+  MILESTONE_COMPLETED
+  PROJECT_COMPLETED
+  ASSIGNMENT_RELEASED
+}
+
+enum CertificateStatus {
+  VALID
+  REVOKED
+}
+
 // ---------------------------------------------------------------------------
 // Core Phase 1 Models
 // Designed with UUID keys and explicit foreign keys so future phases can add:
@@ -52,12 +81,24 @@ model User {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  volunteerProfile     VolunteerProfile?
-  createdProjects      Project[]           @relation("ProjectCreator")
-  applications         Application[]       @relation("VolunteerApplications")
-  reviewedApplications Application[]       @relation("ApplicationReviewer")
-  projectAssignments   ProjectAssignment[] @relation("VolunteerAssignments")
-  assignedVolunteers   ProjectAssignment[] @relation("AssignmentCreator")
+  volunteerProfile      VolunteerProfile?
+  createdProjects       Project[]               @relation("ProjectCreator")
+  applications          Application[]           @relation("VolunteerApplications")
+  reviewedApplications  Application[]           @relation("ApplicationReviewer")
+  projectAssignments    ProjectAssignment[]     @relation("VolunteerAssignments")
+  assignedVolunteers    ProjectAssignment[]     @relation("AssignmentCreator")
+  progressUpdates       ProjectProgressUpdate[] @relation("ProgressUpdateAuthor")
+  milestonesCreated     ProjectMilestone[]      @relation("MilestoneCreator")
+  announcements         ProjectAnnouncement[]   @relation("AnnouncementAuthor")
+  notifications         Notification[]
+  contributions         VolunteerContribution[] @relation("VolunteerContributions")
+  recordedContributions VolunteerContribution[] @relation("ContributionRecorder")
+  closedProjects        ProjectCompletion[]     @relation("ProjectCloser")
+  faqsCreated           Faq[]                   @relation("FaqAuthor")
+  feedbackSubmitted     VolunteerFeedback[]     @relation("VolunteerFeedbackAuthor")
+  certificates          VolunteerCertificate[]  @relation("CertificateVolunteer")
+  issuedCertificates    VolunteerCertificate[]  @relation("CertificateIssuer")
+  revokedCertificates   VolunteerCertificate[]  @relation("CertificateRevoker")
 
   @@index([role])
   @@map("users")
@@ -101,14 +142,23 @@ model Project {
   applicationDeadline DateTime          @map("application_deadline")
   participationType   ParticipationType @map("participation_type")
   status              ProjectStatus     @default(DRAFT)
+  progressPercentage  Int               @default(0) @map("progress_percentage")
   createdBy           String            @map("created_by") @db.Uuid
   createdAt           DateTime          @default(now()) @map("created_at")
   updatedAt           DateTime          @updatedAt @map("updated_at")
 
-  creator      User                @relation("ProjectCreator", fields: [createdBy], references: [id], onDelete: Restrict)
-  applications Application[]
-  teams        ProjectTeam[]
-  assignments  ProjectAssignment[]
+  creator          User                    @relation("ProjectCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  applications     Application[]
+  teams            ProjectTeam[]
+  assignments      ProjectAssignment[]
+  milestones       ProjectMilestone[]
+  progressUpdates  ProjectProgressUpdate[]
+  announcements    ProjectAnnouncement[]
+  contributions    VolunteerContribution[]
+  completionRecord ProjectCompletion?
+  notifications    Notification[]
+  feedbackEntries  VolunteerFeedback[]
+  certificates     VolunteerCertificate[]
 
   @@index([status])
   @@index([participationType])
@@ -161,14 +211,17 @@ model ProjectTeam {
 }
 
 model ProjectAssignment {
-  id          String   @id @default(uuid()) @db.Uuid
-  volunteerId String   @map("volunteer_id") @db.Uuid
-  projectId   String   @map("project_id") @db.Uuid
-  teamId      String?  @map("team_id") @db.Uuid
-  assignedBy  String?  @map("assigned_by") @db.Uuid
-  assignedAt  DateTime @default(now()) @map("assigned_at")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id            String           @id @default(uuid()) @db.Uuid
+  volunteerId   String           @map("volunteer_id") @db.Uuid
+  projectId     String           @map("project_id") @db.Uuid
+  teamId        String?          @map("team_id") @db.Uuid
+  status        AssignmentStatus @default(ACTIVE)
+  assignedBy    String?          @map("assigned_by") @db.Uuid
+  assignedAt    DateTime         @default(now()) @map("assigned_at")
+  releasedAt    DateTime?        @map("released_at")
+  releaseReason String?          @map("release_reason") @db.VarChar(500)
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
 
   volunteer User         @relation("VolunteerAssignments", fields: [volunteerId], references: [id], onDelete: Cascade)
   project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -179,6 +232,203 @@ model ProjectAssignment {
   @@index([volunteerId])
   @@index([projectId])
   @@index([teamId])
+  @@index([status])
   @@index([assignedBy])
   @@map("project_assignments")
+}
+
+model ProjectMilestone {
+  id          String          @id @default(uuid()) @db.Uuid
+  projectId   String          @map("project_id") @db.Uuid
+  title       String          @db.VarChar(150)
+  description String?         @db.VarChar(1000)
+  dueDate     DateTime?       @map("due_date")
+  status      MilestoneStatus @default(UPCOMING)
+  completedAt DateTime?       @map("completed_at")
+  createdBy   String          @map("created_by") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  creator User    @relation("MilestoneCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([projectId])
+  @@index([status])
+  @@index([dueDate])
+  @@map("project_milestones")
+}
+
+model ProjectProgressUpdate {
+  id                  String   @id @default(uuid()) @db.Uuid
+  projectId           String   @map("project_id") @db.Uuid
+  title               String   @db.VarChar(150)
+  description         String   @db.Text
+  progressPercentage  Int      @map("progress_percentage")
+  completedActivities String?  @map("completed_activities") @db.Text
+  ongoingWork         String?  @map("ongoing_work") @db.Text
+  challenges          String?  @db.Text
+  updateDate          DateTime @default(now()) @map("update_date")
+  createdBy           String   @map("created_by") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  author  User    @relation("ProgressUpdateAuthor", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([projectId])
+  @@index([updateDate])
+  @@map("project_progress_updates")
+}
+
+model ProjectAnnouncement {
+  id          String   @id @default(uuid()) @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
+  title       String   @db.VarChar(150)
+  content     String   @db.Text
+  publishedAt DateTime @default(now()) @map("published_at")
+  createdBy   String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  author  User    @relation("AnnouncementAuthor", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([projectId])
+  @@index([publishedAt])
+  @@map("project_announcements")
+}
+
+model Notification {
+  id            String           @id @default(uuid()) @db.Uuid
+  userId        String           @map("user_id") @db.Uuid
+  projectId     String?          @map("project_id") @db.Uuid
+  applicationId String?          @map("application_id") @db.Uuid
+  type          NotificationType
+  title         String           @db.VarChar(150)
+  message       String           @db.VarChar(1000)
+  isRead        Boolean          @default(false) @map("is_read")
+  readAt        DateTime?        @map("read_at")
+  eventKey      String           @unique @map("event_key") @db.VarChar(255)
+  createdAt     DateTime         @default(now()) @map("created_at")
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model VolunteerContribution {
+  id               String   @id @default(uuid()) @db.Uuid
+  volunteerId      String   @map("volunteer_id") @db.Uuid
+  projectId        String   @map("project_id") @db.Uuid
+  title            String   @db.VarChar(150)
+  description      String   @db.Text
+  contributionDate DateTime @map("contribution_date")
+  recordedBy       String   @map("recorded_by") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  volunteer User    @relation("VolunteerContributions", fields: [volunteerId], references: [id], onDelete: Cascade)
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  recorder  User    @relation("ContributionRecorder", fields: [recordedBy], references: [id], onDelete: Restrict)
+
+  @@index([volunteerId])
+  @@index([projectId])
+  @@index([contributionDate])
+  @@map("volunteer_contributions")
+}
+
+model ProjectCompletion {
+  id                  String   @id @default(uuid()) @db.Uuid
+  projectId           String   @unique @map("project_id") @db.Uuid
+  completionSummary   String   @map("completion_summary") @db.Text
+  objectivesAchieved  String   @map("objectives_achieved") @db.Text
+  finalOutcomes       String   @map("final_outcomes") @db.Text
+  outstandingTasks    String?  @map("outstanding_tasks") @db.Text
+  additionalRemarks   String?  @map("additional_remarks") @db.Text
+  objectivesVerified  Boolean  @default(true) @map("objectives_verified")
+  completionDate      DateTime @map("completion_date")
+  closedBy            String   @map("closed_by") @db.Uuid
+  closedAt            DateTime @default(now()) @map("closed_at")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  closer  User    @relation("ProjectCloser", fields: [closedBy], references: [id], onDelete: Restrict)
+
+  @@index([closedBy])
+  @@index([completionDate])
+  @@map("project_completions")
+}
+
+model Faq {
+  id          String   @id @default(uuid()) @db.Uuid
+  question    String   @db.VarChar(300)
+  answer      String   @db.Text
+  category    String   @db.VarChar(100)
+  isPublished Boolean  @default(true) @map("is_published")
+  createdBy   String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  author User @relation("FaqAuthor", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([category])
+  @@index([isPublished])
+  @@map("faqs")
+}
+
+model VolunteerFeedback {
+  id          String   @id @default(uuid()) @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
+  volunteerId String   @map("volunteer_id") @db.Uuid
+  rating      Int
+  title       String   @db.VarChar(150)
+  description String   @db.Text
+  suggestions String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  volunteer User    @relation("VolunteerFeedbackAuthor", fields: [volunteerId], references: [id], onDelete: Cascade)
+
+  @@unique([volunteerId, projectId])
+  @@index([projectId])
+  @@index([volunteerId])
+  @@index([rating])
+  @@map("volunteer_feedback")
+}
+
+model VolunteerCertificate {
+  id                    String            @id @default(uuid()) @db.Uuid
+  certificateCode       String            @unique @map("certificate_code") @db.VarChar(40)
+  volunteerId           String            @map("volunteer_id") @db.Uuid
+  projectId             String            @map("project_id") @db.Uuid
+  volunteerName         String            @map("volunteer_name") @db.VarChar(150)
+  projectTitle          String            @map("project_title") @db.VarChar(150)
+  contributionSummary   String            @map("contribution_summary") @db.Text
+  projectCompletionDate DateTime          @map("project_completion_date")
+  issuedAt              DateTime          @default(now()) @map("issued_at")
+  issuedBy              String            @map("issued_by") @db.Uuid
+  signatoryName         String            @map("signatory_name") @db.VarChar(120)
+  status                CertificateStatus @default(VALID)
+  revokedAt             DateTime?         @map("revoked_at")
+  revokedBy             String?           @map("revoked_by") @db.Uuid
+  revokeReason          String?           @map("revoke_reason") @db.VarChar(500)
+  createdAt             DateTime          @default(now()) @map("created_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+
+  volunteer User    @relation("CertificateVolunteer", fields: [volunteerId], references: [id], onDelete: Cascade)
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issuer    User    @relation("CertificateIssuer", fields: [issuedBy], references: [id], onDelete: Restrict)
+  revoker   User?   @relation("CertificateRevoker", fields: [revokedBy], references: [id], onDelete: SetNull)
+
+  @@unique([volunteerId, projectId])
+  @@index([certificateCode])
+  @@index([volunteerId])
+  @@index([projectId])
+  @@index([status])
+  @@map("volunteer_certificates")
 }

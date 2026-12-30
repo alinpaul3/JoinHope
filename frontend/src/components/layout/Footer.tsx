@@ -13,13 +13,15 @@ export function Footer() {
           </p>
         </div>
         <div className="flex items-center gap-5 text-sm text-slate-500">
+          <Link to="/verify-certificate" className="hover:text-hope-700">
+            Verify Certificate
+          </Link>
           <Link to="/login" className="hover:text-hope-700">
             Sign in
           </Link>
           <Link to="/register" className="hover:text-hope-700">
             Register
           </Link>
-          <span>Phase 1 Foundation</span>
         </div>
       </div>
     </footer>

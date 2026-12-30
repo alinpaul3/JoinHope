@@ -2,12 +2,12 @@
 
 **JoinHope** is an AI-assisted volunteer engagement and project management platform for **Hope Foundation (UK)**.
 
-This repository contains **Phase 1, Phase 2 & Phase 3** of JoinHope:
+This repository contains **Phases 1–5** of JoinHope:
 - **Phase 1:** Project foundation, Firebase Authentication & Admin SDK verification, PostgreSQL RBAC (`VOLUNTEER` / `ADMIN`), volunteer profile management, admin dashboard, and project management.
 - **Phase 2:** Volunteer opportunity directory with search & filters, project details with eligibility checks, volunteer application submission & withdrawal, volunteer **My Applications** tracking, and administrator **Application Management** with live statistics.
-- **Phase 3:** Enhanced volunteer profiles (preferred location, preferred participation format, relevant experience), transparent rule-based weighted matching engine (35% skills, 25% interests, 20% availability, 10% location/format, 10% experience — neutral baseline `50` for unavailable data), personalised **Recommended Opportunities**, administrator **Applicant Matching Console**, transactional **Volunteer Allocation** (strictly `APPROVED` applicants, project row-locked capacity safety), and **Project Team Formation & Management**.
-
-> Future phases (AI chatbot, LLM-powered decisions, automated allocation, advanced progress tracking, notifications, automatic project closure, and certificates) are intentionally **not** implemented yet.
+- **Phase 3:** Enhanced volunteer profiles, transparent weighted rule-based matching engine, personalised **Recommended Opportunities**, administrator **Applicant Matching Console**, transactional **Volunteer Allocation**, and **Project Team Formation & Management**.
+- **Phase 4:** Project progress updates & milestones, team announcements, persistent deduplicated in-app notifications (`eventKey`), administrator-verified volunteer contribution tracking, structured project completion review, and explicit transactional administrator-approved project closure.
+- **Phase 5:** Role-aware **Gemini AI Virtual Assistant** with RAG over published FAQs, platform docs & authorized live data (including conversational project discovery reusing Phase 3 matching), **FAQ Knowledge Base**, **Analytics & Reporting** dashboard with PostgreSQL aggregations & SVG charts, **Volunteer Feedback** for completed projects, and downloadable **PDF Volunteer Certificates** with public verification (`/verify-certificate`).
 
 ---
 
@@ -107,6 +107,8 @@ Edit `backend/.env` with your PostgreSQL connection string and Firebase Admin SD
 - `FIREBASE_PROJECT_ID=...`
 - `FIREBASE_CLIENT_EMAIL=...`
 - `FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"`
+- `GEMINI_API_KEY=...` *(from Google AI Studio — backend only, never expose in `frontend/.env`)*
+- `GEMINI_MODEL=gemini-3.6-flash` *(optional override)*
 
 Generate the Prisma client and apply the database migration:
 
@@ -165,7 +167,7 @@ Open `http://localhost:5173` in your browser.
 
 ---
 
-## REST API Endpoints (Phase 1)
+## REST API Endpoints (Phases 1–5)
 
 All protected endpoints require `Authorization: Bearer <FIREBASE_ID_TOKEN>`.
 
@@ -201,6 +203,31 @@ All protected endpoints require `Authorization: Bearer <FIREBASE_ID_TOKEN>`.
 | `DELETE` | `/api/admin/projects/:projectId/teams/:teamId` | `ADMIN` | Delete team (members keep project allocation) |
 | `POST` | `/api/admin/projects/:projectId/teams/:teamId/members` | `ADMIN` | Add an already allocated volunteer to a team |
 | `DELETE` | `/api/admin/projects/:projectId/teams/:teamId/members/:assignmentId` | `ADMIN` | Remove volunteer from team (keeps project allocation) |
+| `GET` | `/api/admin/projects/:projectId/lifecycle` | `ADMIN` | Full lifecycle overview (milestones, updates, announcements, contributions, closure review) |
+| `POST` | `/api/admin/projects/:projectId/progress` | `ADMIN` | Add progress update, update overall %, notify assigned volunteers |
+| `POST/PATCH/DELETE` | `/api/admin/projects/:projectId/milestones[/:milestoneId]` | `ADMIN` | Manage project milestones (notifies on completion) |
+| `POST/PATCH/DELETE` | `/api/admin/projects/:projectId/announcements[/:announcementId]` | `ADMIN` | Manage team announcements (notifies on publish) |
+| `POST` | `/api/admin/projects/:projectId/contributions` | `ADMIN` | Record verified contribution for assigned volunteer |
+| `GET/PATCH` | `/api/admin/contributions[/:contributionId]` | `ADMIN` | List & edit verified contribution records |
+| `POST` | `/api/admin/projects/:projectId/close` | `ADMIN` | Explicit transactional project completion & closure (soft-releases active assignments) |
+| `GET` | `/api/lifecycle/my-projects` | `VOLUNTEER` | Active projects and completed participation history |
+| `GET` | `/api/lifecycle/projects/:projectId` | `VOLUNTEER` | Read-only workspace for an assigned (active or historical) project |
+| `GET` | `/api/lifecycle/my-contributions` | `VOLUNTEER` | Own verified contribution history |
+| `GET` | `/api/notifications` | Authenticated | List own notifications & unread count (`?unreadOnly=true`) |
+| `PATCH` | `/api/notifications/:id/read` | Authenticated | Mark own notification as read |
+| `PATCH` | `/api/notifications/read-all` | Authenticated | Mark all own notifications as read |
+| `POST` | `/api/chatbot/message` | Authenticated | Role-aware RAG AI Assistant (rate-limited, backend `GEMINI_API_KEY`) |
+| `GET` | `/api/faqs` | Authenticated | Browse/search published FAQs |
+| `GET/POST/PATCH/DELETE` | `/api/admin/faqs[/:id]` | `ADMIN` | Manage FAQ knowledge base entries |
+| `GET` | `/api/admin/analytics` | `ADMIN` | Filtered PostgreSQL aggregations & monthly trends |
+| `GET` | `/api/feedback/me` | `VOLUNTEER` | Completed projects eligible for feedback + own submissions |
+| `POST/PATCH` | `/api/feedback[/me/:id]` | `VOLUNTEER` | Submit/edit own feedback for completed participated project |
+| `GET` | `/api/admin/feedback` | `ADMIN` | Review feedback & average ratings by project |
+| `GET` | `/api/certificates/verify/:code` | Public | Verify certificate validity (minimal fields only) |
+| `GET` | `/api/certificates/me` | `VOLUNTEER` | List own issued certificates |
+| `GET` | `/api/certificates/:id/download` | Owner or `ADMIN` | Download generated binary PDF certificate |
+| `GET/POST` | `/api/admin/certificates` | `ADMIN` | List eligible/issued certificates & explicitly issue new ones |
+| `PATCH` | `/api/admin/certificates/:id/revoke` | `ADMIN` | Revoke certificate while preserving audit record |
 | `GET` | `/api/projects` | `ADMIN` | List projects (supports `search`, `status`, `participationType`) |
 | `POST` | `/api/projects` | `ADMIN` | Create a new project (`createdBy` set from authenticated admin) |
 | `GET` | `/api/projects/:id` | `ADMIN` | Fetch individual project details |
@@ -232,7 +259,7 @@ npm run build
   - Build command: `npm install && npm run prisma:generate && npm run build`
   - Pre-deploy / start migration: `npm run prisma:deploy`
   - Start command: `npm start`
-  - Environment variables: `DATABASE_URL`, `FRONTEND_URL` (your Vercel URL), `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `NODE_ENV=production`
+  - Environment variables: `DATABASE_URL`, `FRONTEND_URL` (your Vercel URL), `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `NODE_ENV=production`
 - **Frontend (Vercel):**
   - Root directory: `frontend`
   - Build command: `npm run build`
@@ -251,3 +278,13 @@ npm run build
 6. Sign in with the provisioned administrator account → redirects to `/admin/dashboard` with real PostgreSQL counts.
 7. Create a project as `Draft`, view details, edit fields, publish to `Open`, change status to `Ongoing` / `Completed`, and verify persistence after refresh.
 8. Verify desktop, tablet, and mobile responsive layouts (collapsible navbar and admin drawer).
+
+## Phase 5 Verification Checklist
+
+1. Configure `GEMINI_API_KEY` in `backend/.env` (backend only — never in `frontend/.env`).
+2. Run `npm run prisma:generate` and `npm run prisma:deploy` in `backend/`.
+3. As **Admin**, create & publish FAQs at `/admin/faqs`; confirm published FAQs appear at `/volunteer/faqs` while unpublished entries stay hidden.
+4. Open the **Ask JoinHope** chat widget as a volunteer and ask a natural-language discovery query (e.g., *"Are there any remote volunteering opportunities?"* or *"Show me opportunities in London"*). Confirm live database project cards appear without inventing details and that admin stats are never exposed.
+5. As **Admin**, open `/admin/analytics` and test date, project, category, and status filters against live PostgreSQL data.
+6. As a participating **Volunteer** on a `COMPLETED` project, submit and edit feedback at `/volunteer/feedback`; verify it appears in `/admin/feedback` with updated averages.
+7. As **Admin**, issue a certificate at `/admin/certificates`, download the PDF, confirm the volunteer sees and downloads it at `/volunteer/certificates`, verify it publicly at `/verify-certificate`, and confirm revocation updates the public verification status to `REVOKED`.

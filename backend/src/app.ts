@@ -39,7 +39,7 @@ app.get('/', (_req, res) => {
     success: true,
     data: {
       service: 'JoinHope API',
-      phase: 'Phase 1',
+      phase: 'Phases 1-5',
       health: '/api/health',
     },
   });

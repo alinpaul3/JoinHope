@@ -99,6 +99,7 @@ export async function updateProject(id: string, input: UpdateProjectInput) {
     where: { id },
     select: {
       id: true,
+      status: true,
       startDate: true,
       endDate: true,
       applicationDeadline: true,
@@ -107,6 +108,22 @@ export async function updateProject(id: string, input: UpdateProjectInput) {
 
   if (!existing) {
     throw new ApiError(404, 'Project not found.', 'PROJECT_NOT_FOUND');
+  }
+
+  if (input.status === ProjectStatus.COMPLETED && existing.status !== ProjectStatus.COMPLETED) {
+    throw new ApiError(
+      400,
+      'Projects must be formally closed using the Project Completion & Closure review workflow.',
+      'USE_CLOSURE_WORKFLOW'
+    );
+  }
+
+  if (existing.status === ProjectStatus.COMPLETED && input.status && input.status !== ProjectStatus.COMPLETED) {
+    throw new ApiError(
+      409,
+      'Completed projects are closed historical records and cannot be reopened.',
+      'PROJECT_ALREADY_CLOSED'
+    );
   }
 
   // Validate date consistency against merged values (new value or existing DB value)
@@ -155,11 +172,27 @@ export async function updateProject(id: string, input: UpdateProjectInput) {
 export async function updateProjectStatus(id: string, status: ProjectStatus) {
   const existing = await prisma.project.findUnique({
     where: { id },
-    select: { id: true },
+    select: { id: true, status: true },
   });
 
   if (!existing) {
     throw new ApiError(404, 'Project not found.', 'PROJECT_NOT_FOUND');
+  }
+
+  if (status === ProjectStatus.COMPLETED && existing.status !== ProjectStatus.COMPLETED) {
+    throw new ApiError(
+      400,
+      'Projects must be formally closed using the Project Completion & Closure review workflow.',
+      'USE_CLOSURE_WORKFLOW'
+    );
+  }
+
+  if (existing.status === ProjectStatus.COMPLETED && status !== ProjectStatus.COMPLETED) {
+    throw new ApiError(
+      409,
+      'Completed projects are closed historical records and cannot be reopened.',
+      'PROJECT_ALREADY_CLOSED'
+    );
   }
 
   return prisma.project.update({

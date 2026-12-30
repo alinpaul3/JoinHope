@@ -1,12 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   MapPin,
   Send,
+  Sparkles,
   Tag,
   Users,
 } from 'lucide-react';
@@ -20,15 +23,24 @@ import {
 import { Button } from '../../components/common/Button';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { Textarea } from '../../components/common/Textarea';
+import {
+  CompatibilityBreakdown,
+  CompatibilityScorePill,
+} from '../../components/matching/CompatibilityBreakdown';
 import { extractApiErrorMessage } from '../../services/api';
 import { submitVolunteerApplication } from '../../services/application.service';
+import { fetchProjectCompatibility } from '../../services/matching.service';
 import { getOpportunityById } from '../../services/opportunity.service';
-import type { Opportunity } from '../../types';
+import type { MatchBreakdown, Opportunity } from '../../types';
 
 export function OpportunityDetailsPage() {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
 
   const [opportunity, setOpportunity] = useState<Opportunity | null>(null);
+  const [match, setMatch] = useState<MatchBreakdown | null>(null);
+  const [hasProfile, setHasProfile] = useState(true);
+  const [showBreakdown, setShowBreakdown] = useState(true);
   const [motivation, setMotivation] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -47,13 +59,27 @@ export function OpportunityDetailsPage() {
       }
 
       try {
-        const data = await getOpportunityById(id);
-        if (active) setOpportunity(data);
-      } catch (err) {
-        if (active) {
+        const [oppResult, matchResult] = await Promise.allSettled([
+          getOpportunityById(id),
+          fetchProjectCompatibility(id),
+        ]);
+
+        if (!active) return;
+
+        if (oppResult.status === 'fulfilled') {
+          setOpportunity(oppResult.value);
+        } else {
           setError(
-            extractApiErrorMessage(err, 'Unable to load opportunity details.')
+            extractApiErrorMessage(
+              oppResult.reason,
+              'Unable to load opportunity details.'
+            )
           );
+        }
+
+        if (matchResult.status === 'fulfilled') {
+          setMatch(matchResult.value.match);
+          setHasProfile(matchResult.value.hasProfile);
         }
       } finally {
         if (active) setLoading(false);
@@ -65,6 +91,14 @@ export function OpportunityDetailsPage() {
       active = false;
     };
   }, [id]);
+
+  // Smoothly scroll to the application section when navigated via #apply
+  useEffect(() => {
+    if (!loading && opportunity && location.hash === '#apply') {
+      const target = document.getElementById('apply');
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [loading, opportunity, location.hash]);
 
   const handleApply = async (event: FormEvent) => {
     event.preventDefault();
@@ -118,6 +152,9 @@ export function OpportunityDetailsPage() {
             <div className="flex flex-wrap items-center gap-2">
               <ProjectStatusBadge status={opportunity.status} />
               <ParticipationBadge type={opportunity.participationType} />
+              {match && (
+                <CompatibilityScorePill score={match.compatibilityScore} />
+              )}
               {opportunity.myApplication && (
                 <ApplicationStatusBadge status={opportunity.myApplication.status} />
               )}
@@ -186,8 +223,64 @@ export function OpportunityDetailsPage() {
               )}
             </div>
 
+            {/* Compatibility Breakdown */}
+            {match && (
+              <div className="card-padded space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-hope-700" aria-hidden="true" />
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Your Compatibility Breakdown
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <CompatibilityScorePill score={match.compatibilityScore} />
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setShowBreakdown((prev) => !prev)}
+                    >
+                      {showBreakdown ? (
+                        <>
+                          <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                          Hide
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                          Show
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+
+                {!hasProfile && (
+                  <Alert
+                    variant="warning"
+                    title="Complete your profile for a more accurate match"
+                  >
+                    Missing profile fields currently receive a neutral baseline score.{' '}
+                    <Link
+                      to="/volunteer/profile/edit"
+                      className="font-semibold underline underline-offset-2"
+                    >
+                      Update your profile
+                    </Link>{' '}
+                    to recalculate compatibility.
+                  </Alert>
+                )}
+
+                {showBreakdown ? (
+                  <CompatibilityBreakdown match={match} />
+                ) : (
+                  <p className="text-sm text-slate-600">{match.summary}</p>
+                )}
+              </div>
+            )}
+
             {/* Application Form / Status Box */}
-            <div className="card-padded space-y-4">
+            <div id="apply" className="card-padded scroll-mt-24 space-y-4">
               <h2 className="text-lg font-semibold text-slate-900">
                 Apply for This Opportunity
               </h2>

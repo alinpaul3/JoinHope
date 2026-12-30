@@ -1,11 +1,16 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
+  Award,
+  BarChart3,
+  Bell,
   ClipboardList,
   FolderKanban,
   GitCompare,
+  HelpCircle,
   LayoutDashboard,
   LogOut,
+  MessageSquareHeart,
   PlusCircle,
   Users,
   UsersRound,
@@ -21,11 +26,17 @@ interface AdminSidebarProps {
 
 const navItems = [
   { to: '/admin/dashboard', label: 'Overview', icon: LayoutDashboard },
+  { to: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
   { to: '/admin/projects', label: 'Projects', icon: FolderKanban },
   { to: '/admin/projects/new', label: 'Create Project', icon: PlusCircle },
   { to: '/admin/applications', label: 'Applications', icon: ClipboardList },
   { to: '/admin/matching', label: 'Matching', icon: GitCompare },
   { to: '/admin/teams', label: 'Teams & Allocation', icon: UsersRound },
+  { to: '/admin/contributions', label: 'Contributions', icon: Award },
+  { to: '/admin/feedback', label: 'Feedback', icon: MessageSquareHeart },
+  { to: '/admin/certificates', label: 'Certificates', icon: Award },
+  { to: '/admin/faqs', label: 'FAQ Knowledge Base', icon: HelpCircle },
+  { to: '/admin/notifications', label: 'Notifications', icon: Bell },
   { to: '/admin/volunteers', label: 'Volunteers', icon: Users },
 ];
 

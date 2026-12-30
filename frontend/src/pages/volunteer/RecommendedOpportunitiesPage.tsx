@@ -329,14 +329,19 @@ export function RecommendedOpportunitiesPage() {
                   </div>
 
                   <div className="flex shrink-0 flex-wrap gap-2 lg:flex-col lg:items-stretch">
-                    <Link to={`/volunteer/opportunities/${project.id}`}>
+                    <Link to={`/volunteer/opportunities/${project.id}#apply`}>
                       <Button className="w-full">
-                        View &amp; Apply
+                        Apply
                         <ArrowRight className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     </Link>
+                    <Link to={`/volunteer/opportunities/${project.id}`}>
+                      <Button variant="outline" className="w-full">
+                        View Details
+                      </Button>
+                    </Link>
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
                       onClick={() =>
                         setExpandedId(isExpanded ? null : project.id)

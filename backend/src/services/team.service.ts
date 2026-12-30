@@ -1,4 +1,10 @@
-import { ApplicationStatus, Prisma } from '@prisma/client';
+import {
+  ApplicationStatus,
+  AssignmentStatus,
+  NotificationType,
+  Prisma,
+  ProjectStatus,
+} from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { ApiError } from '../utils/ApiError';
 import {
@@ -6,14 +12,18 @@ import {
   CreateTeamInput,
   UpdateTeamInput,
 } from '../validators/team.validator';
+import { createNotificationSafe } from './notification.service';
 
 const assignmentSelect = {
   id: true,
   volunteerId: true,
   projectId: true,
   teamId: true,
+  status: true,
   assignedBy: true,
   assignedAt: true,
+  releasedAt: true,
+  releaseReason: true,
   updatedAt: true,
   team: {
     select: {
@@ -68,7 +78,7 @@ export async function getProjectAllocationsOverview(projectId: string) {
 
   const [assignments, teams, approvedApplications] = await Promise.all([
     prisma.projectAssignment.findMany({
-      where: { projectId },
+      where: { projectId, status: AssignmentStatus.ACTIVE },
       select: assignmentSelect,
       orderBy: [{ assignedAt: 'asc' }],
     }),
@@ -83,6 +93,7 @@ export async function getProjectAllocationsOverview(projectId: string) {
         createdAt: true,
         updatedAt: true,
         members: {
+          where: { status: AssignmentStatus.ACTIVE },
           orderBy: [{ assignedAt: 'asc' }],
           select: assignmentSelect,
         },
@@ -152,12 +163,28 @@ export async function assignVolunteerToProject(
 ) {
   return prisma.$transaction(async (tx) => {
     const lockedRows = await tx.$queryRaw<
-      Array<{ id: string; volunteer_capacity: number }>
-    >`SELECT id, volunteer_capacity FROM projects WHERE id = ${projectId}::uuid FOR UPDATE`;
+      Array<{
+        id: string;
+        title: string;
+        status: ProjectStatus;
+        volunteer_capacity: number;
+      }>
+    >`SELECT id, title, status, volunteer_capacity FROM projects WHERE id = ${projectId}::uuid FOR UPDATE`;
 
     const lockedProject = lockedRows[0];
     if (!lockedProject) {
       throw new ApiError(404, 'Project not found.', 'PROJECT_NOT_FOUND');
+    }
+
+    if (
+      lockedProject.status === ProjectStatus.COMPLETED ||
+      lockedProject.status === ProjectStatus.CANCELLED
+    ) {
+      throw new ApiError(
+        409,
+        `Cannot allocate volunteers to a ${lockedProject.status.toLowerCase()} project.`,
+        'PROJECT_NOT_ACCEPTING_ALLOCATIONS'
+      );
     }
 
     // Strict business rule: ONLY APPROVED applicants can be allocated
@@ -190,7 +217,7 @@ export async function assignVolunteerToProject(
       );
     }
 
-    // Duplicate assignment guard
+    // Duplicate assignment guard (allows reactivating a previously RELEASED assignment)
     const existingAssignment = await tx.projectAssignment.findUnique({
       where: {
         volunteerId_projectId: {
@@ -198,10 +225,10 @@ export async function assignVolunteerToProject(
           projectId,
         },
       },
-      select: { id: true },
+      select: { id: true, status: true },
     });
 
-    if (existingAssignment) {
+    if (existingAssignment && existingAssignment.status === AssignmentStatus.ACTIVE) {
       throw new ApiError(
         409,
         'This volunteer is already allocated to the project.',
@@ -209,9 +236,9 @@ export async function assignVolunteerToProject(
       );
     }
 
-    // Capacity guard under project row lock
+    // Capacity guard under project row lock (active assignments only)
     const currentCount = await tx.projectAssignment.count({
-      where: { projectId },
+      where: { projectId, status: AssignmentStatus.ACTIVE },
     });
 
     if (currentCount >= lockedProject.volunteer_capacity) {
@@ -223,10 +250,11 @@ export async function assignVolunteerToProject(
     }
 
     // Optional team verification (must belong to same project)
+    let teamName: string | null = null;
     if (input.teamId) {
       const team = await tx.projectTeam.findFirst({
         where: { id: input.teamId, projectId },
-        select: { id: true },
+        select: { id: true, name: true },
       });
       if (!team) {
         throw new ApiError(
@@ -235,17 +263,50 @@ export async function assignVolunteerToProject(
           'TEAM_NOT_FOUND'
         );
       }
+      teamName = team.name;
     }
 
-    return tx.projectAssignment.create({
-      data: {
-        volunteerId: input.volunteerId,
+    const assignedAt = new Date();
+    const saved = existingAssignment
+      ? await tx.projectAssignment.update({
+          where: { id: existingAssignment.id },
+          data: {
+            status: AssignmentStatus.ACTIVE,
+            teamId: input.teamId ?? null,
+            assignedBy: adminId,
+            assignedAt,
+            releasedAt: null,
+            releaseReason: null,
+          },
+          select: assignmentSelect,
+        })
+      : await tx.projectAssignment.create({
+          data: {
+            volunteerId: input.volunteerId,
+            projectId,
+            teamId: input.teamId ?? null,
+            status: AssignmentStatus.ACTIVE,
+            assignedBy: adminId,
+            assignedAt,
+          },
+          select: assignmentSelect,
+        });
+
+    await createNotificationSafe(
+      {
+        userId: input.volunteerId,
         projectId,
-        teamId: input.teamId ?? null,
-        assignedBy: adminId,
+        type: NotificationType.PROJECT_ASSIGNED,
+        title: `Assigned to project: ${lockedProject.title}`,
+        message: teamName
+          ? `You have been allocated to "${lockedProject.title}" and placed in team "${teamName}".`
+          : `You have been allocated to "${lockedProject.title}". You can now view progress and announcements in My Projects.`,
+        eventKey: `project_assigned:${saved.id}:${assignedAt.getTime()}`,
       },
-      select: assignmentSelect,
-    });
+      tx
+    );
+
+    return saved;
   });
 }
 
@@ -255,18 +316,24 @@ export async function reassignVolunteerTeam(
   teamId: string | null
 ) {
   const existing = await prisma.projectAssignment.findFirst({
-    where: { id: assignmentId, projectId },
-    select: { id: true },
+    where: { id: assignmentId, projectId, status: AssignmentStatus.ACTIVE },
+    select: {
+      id: true,
+      volunteerId: true,
+      teamId: true,
+      project: { select: { title: true, status: true } },
+    },
   });
 
   if (!existing) {
-    throw new ApiError(404, 'Project assignment not found.', 'ASSIGNMENT_NOT_FOUND');
+    throw new ApiError(404, 'Active project assignment not found.', 'ASSIGNMENT_NOT_FOUND');
   }
 
+  let nextTeamName: string | null = null;
   if (teamId) {
     const team = await prisma.projectTeam.findFirst({
       where: { id: teamId, projectId },
-      select: { id: true },
+      select: { id: true, name: true },
     });
     if (!team) {
       throw new ApiError(
@@ -275,12 +342,35 @@ export async function reassignVolunteerTeam(
         'TEAM_NOT_FOUND'
       );
     }
+    nextTeamName = team.name;
   }
 
-  return prisma.projectAssignment.update({
-    where: { id: assignmentId },
-    data: { teamId },
-    select: assignmentSelect,
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.projectAssignment.update({
+      where: { id: assignmentId },
+      data: { teamId },
+      select: assignmentSelect,
+    });
+
+    if (existing.teamId !== teamId) {
+      await createNotificationSafe(
+        {
+          userId: existing.volunteerId,
+          projectId,
+          type: existing.teamId
+            ? NotificationType.TEAM_REASSIGNED
+            : NotificationType.TEAM_ASSIGNED,
+          title: `Team update: ${existing.project.title}`,
+          message: nextTeamName
+            ? `Your team assignment for "${existing.project.title}" has been updated to "${nextTeamName}".`
+            : `You have been removed from your team on "${existing.project.title}" but remain allocated to the project.`,
+          eventKey: `team_change:${assignmentId}:${teamId ?? 'none'}:${Date.now()}`,
+        },
+        tx
+      );
+    }
+
+    return updated;
   });
 }
 
@@ -289,17 +379,41 @@ export async function removeVolunteerAssignment(
   assignmentId: string
 ) {
   const existing = await prisma.projectAssignment.findFirst({
-    where: { id: assignmentId, projectId },
-    select: { id: true, volunteerId: true },
+    where: { id: assignmentId, projectId, status: AssignmentStatus.ACTIVE },
+    select: {
+      id: true,
+      volunteerId: true,
+      project: { select: { title: true } },
+    },
   });
 
   if (!existing) {
-    throw new ApiError(404, 'Project assignment not found.', 'ASSIGNMENT_NOT_FOUND');
+    throw new ApiError(404, 'Active project assignment not found.', 'ASSIGNMENT_NOT_FOUND');
   }
 
-  // Preserves the volunteer's Application record intact
-  await prisma.projectAssignment.delete({
-    where: { id: assignmentId },
+  const releasedAt = new Date();
+  await prisma.$transaction(async (tx) => {
+    // Soft-release to preserve historical assignment records & application intact
+    await tx.projectAssignment.update({
+      where: { id: assignmentId },
+      data: {
+        status: AssignmentStatus.RELEASED,
+        releasedAt,
+        releaseReason: 'Released from active assignment by administrator.',
+      },
+    });
+
+    await createNotificationSafe(
+      {
+        userId: existing.volunteerId,
+        projectId,
+        type: NotificationType.ASSIGNMENT_RELEASED,
+        title: `Assignment released: ${existing.project.title}`,
+        message: `You have been released from your active assignment on "${existing.project.title}". Your historical participation and contribution records remain preserved.`,
+        eventKey: `assignment_released:${assignmentId}:${releasedAt.getTime()}`,
+      },
+      tx
+    );
   });
 
   return { removedAssignmentId: assignmentId, volunteerId: existing.volunteerId };

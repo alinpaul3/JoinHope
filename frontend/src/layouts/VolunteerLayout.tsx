@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router-dom';
+import { ChatAssistantWidget } from '../components/chatbot/ChatAssistantWidget';
 import { Footer } from '../components/layout/Footer';
 import { Navbar } from '../components/layout/Navbar';
 
@@ -10,6 +11,7 @@ export function VolunteerLayout() {
         <Outlet />
       </main>
       <Footer />
+      <ChatAssistantWidget />
     </div>
   );
 }

@@ -339,13 +339,15 @@ export function VolunteerDashboardPage() {
                   {project.location} · Apply by{' '}
                   {new Date(project.applicationDeadline).toLocaleDateString('en-GB')}
                 </p>
-                <div className="mt-auto pt-4">
-                  <Link
-                    to={`/volunteer/opportunities/${project.id}`}
-                    className="block"
-                  >
+                <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
+                  <Link to={`/volunteer/opportunities/${project.id}`}>
                     <Button size="sm" variant="outline" className="w-full">
-                      View Details &amp; Apply
+                      View Details
+                    </Button>
+                  </Link>
+                  <Link to={`/volunteer/opportunities/${project.id}#apply`}>
+                    <Button size="sm" className="w-full">
+                      Apply
                     </Button>
                   </Link>
                 </div>

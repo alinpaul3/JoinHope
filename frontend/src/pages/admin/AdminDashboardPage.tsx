@@ -283,6 +283,78 @@ export function AdminDashboardPage() {
         </Link>
 
         <Link
+          to="/admin/analytics"
+          className="card-padded group transition-colors hover:border-hope-300"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-slate-900">
+              Analytics &amp; Reports
+            </span>
+            <ArrowRight
+              className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-hope-700"
+              aria-hidden="true"
+            />
+          </div>
+          <p className="mt-1.5 text-sm text-slate-600">
+            Explore volunteer, project, application, and contribution charts.
+          </p>
+        </Link>
+
+        <Link
+          to="/admin/faqs"
+          className="card-padded group transition-colors hover:border-hope-300"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-slate-900">
+              FAQ Knowledge Base
+            </span>
+            <ArrowRight
+              className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-hope-700"
+              aria-hidden="true"
+            />
+          </div>
+          <p className="mt-1.5 text-sm text-slate-600">
+            Manage published FAQs used by volunteers and the AI Assistant.
+          </p>
+        </Link>
+
+        <Link
+          to="/admin/feedback"
+          className="card-padded group transition-colors hover:border-hope-300"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-slate-900">
+              Project Feedback
+            </span>
+            <ArrowRight
+              className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-hope-700"
+              aria-hidden="true"
+            />
+          </div>
+          <p className="mt-1.5 text-sm text-slate-600">
+            Review ratings and improvement suggestions for completed projects.
+          </p>
+        </Link>
+
+        <Link
+          to="/admin/certificates"
+          className="card-padded group transition-colors hover:border-hope-300"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-slate-900">
+              Certificates
+            </span>
+            <ArrowRight
+              className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-hope-700"
+              aria-hidden="true"
+            />
+          </div>
+          <p className="mt-1.5 text-sm text-slate-600">
+            Issue, download, and revoke verifiable PDF volunteer certificates.
+          </p>
+        </Link>
+
+        <Link
           to="/admin/volunteers"
           className="card-padded group transition-colors hover:border-hope-300"
         >

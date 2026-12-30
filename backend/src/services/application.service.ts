@@ -1,4 +1,9 @@
-import { ApplicationStatus, Prisma, ProjectStatus } from '@prisma/client';
+import {
+  ApplicationStatus,
+  NotificationType,
+  Prisma,
+  ProjectStatus,
+} from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { ApiError } from '../utils/ApiError';
 import { isDeadlinePassed } from '../utils/date';
@@ -7,6 +12,7 @@ import {
   CreateApplicationInput,
   ReviewApplicationDecisionInput,
 } from '../validators/application.validator';
+import { createNotificationSafe } from './notification.service';
 
 const volunteerApplicationSelect = {
   id: true,
@@ -289,18 +295,42 @@ export async function decideApplicationForAdmin(
     );
   }
 
-  return prisma.application.update({
-    where: { id: applicationId },
-    data: {
-      status: input.decision,
-      rejectionReason:
-        input.decision === ApplicationStatus.REJECTED
-          ? (input.rejectionReason ?? null)
-          : null,
-      reviewedAt: new Date(),
-      reviewedBy: adminId,
-    },
-    select: adminApplicationSelect,
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.application.update({
+      where: { id: applicationId },
+      data: {
+        status: input.decision,
+        rejectionReason:
+          input.decision === ApplicationStatus.REJECTED
+            ? (input.rejectionReason ?? null)
+            : null,
+        reviewedAt: new Date(),
+        reviewedBy: adminId,
+      },
+      select: adminApplicationSelect,
+    });
+
+    const isApproved = input.decision === ApplicationStatus.APPROVED;
+    await createNotificationSafe(
+      {
+        userId: updated.volunteerId,
+        projectId: updated.projectId,
+        applicationId: updated.id,
+        type: isApproved
+          ? NotificationType.APPLICATION_APPROVED
+          : NotificationType.APPLICATION_REJECTED,
+        title: isApproved
+          ? `Application approved: ${updated.project.title}`
+          : `Application update: ${updated.project.title}`,
+        message: isApproved
+          ? `Your application for "${updated.project.title}" has been approved. An administrator will notify you if you are allocated to the project team.`
+          : `Your application for "${updated.project.title}" was not successful.${updated.rejectionReason ? ` Feedback: ${updated.rejectionReason}` : ''}`,
+        eventKey: `application_decision:${updated.id}:${input.decision}`,
+      },
+      tx
+    );
+
+    return updated;
   });
 }
 
