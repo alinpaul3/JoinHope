@@ -191,8 +191,9 @@ export function MyApplicationsPage() {
 
               {app.status === 'APPROVED' && (
                 <Alert variant="success" title="Application Approved">
-                  Hope Foundation has approved your application for this project. Team
-                  allocation and onboarding workflows will follow in upcoming phases.
+                  Hope Foundation has approved your application for this project. An
+                  administrator will allocate you to the project team and notify you
+                  once you are assigned.
                 </Alert>
               )}
             </article>

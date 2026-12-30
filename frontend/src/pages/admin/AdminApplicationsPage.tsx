@@ -175,7 +175,8 @@ export function AdminApplicationsPage() {
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           Review volunteer applications, inspect profiles, and approve or reject
-          submissions. Approval does not automatically form project teams (Phase 3).
+          submissions. Approval does not automatically assign volunteers to project
+          teams.
         </p>
       </div>
 

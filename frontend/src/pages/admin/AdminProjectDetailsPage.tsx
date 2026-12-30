@@ -298,8 +298,15 @@ export function AdminProjectDetailsPage() {
                 Update Project Status
               </h2>
               <p className="text-xs text-slate-500">
-                Record lifecycle changes manually. Full project closure and team
-                release workflows will arrive in a later phase.
+                Update the project status manually. To formally complete and close
+                a project with verification and team release, use{' '}
+                <Link
+                  to={`/admin/projects/${project.id}/lifecycle`}
+                  className="font-medium text-hope-700 hover:underline"
+                >
+                  Lifecycle &amp; Closure
+                </Link>
+                .
               </p>
               <select
                 value={selectedStatus}
